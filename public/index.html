@@ -1,0 +1,807 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>Express Middleware Experiment</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"/>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Syne:wght@400;600;800&display=swap" rel="stylesheet"/>
+<style>
+  :root {
+    --bg:        #0a0c10;
+    --surface:   #111318;
+    --border:    #1e2330;
+    --border2:   #2a3045;
+    --accent:    #00ff88;
+    --accent2:   #0099ff;
+    --warn:      #ffaa00;
+    --danger:    #ff4466;
+    --text:      #e2e8f0;
+    --muted:     #64748b;
+    --mono:      'JetBrains Mono', monospace;
+    --sans:      'Syne', sans-serif;
+  }
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--mono);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* grid background */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image:
+      linear-gradient(var(--border) 1px, transparent 1px),
+      linear-gradient(90deg, var(--border) 1px, transparent 1px);
+    background-size: 40px 40px;
+    opacity: .35;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  #app { position: relative; z-index: 1; }
+
+  /* ── HEADER ─────────────────────────── */
+  header {
+    border-bottom: 1px solid var(--border2);
+    padding: 20px 32px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    background: rgba(17,19,24,.9);
+    backdrop-filter: blur(10px);
+    position: sticky; top: 0; z-index: 99;
+  }
+  .logo {
+    font-family: var(--sans);
+    font-weight: 800;
+    font-size: 1.1rem;
+    letter-spacing: -.02em;
+  }
+  .logo span { color: var(--accent); }
+  .badge {
+    font-size: .65rem;
+    font-weight: 700;
+    padding: 3px 10px;
+    border-radius: 100px;
+    letter-spacing: .08em;
+    text-transform: uppercase;
+  }
+  .badge-green { background: rgba(0,255,136,.12); color: var(--accent); border: 1px solid rgba(0,255,136,.25); }
+  .badge-blue  { background: rgba(0,153,255,.12); color: var(--accent2); border: 1px solid rgba(0,153,255,.25); }
+  .badge-red   { background: rgba(255,68,102,.12); color: var(--danger); border: 1px solid rgba(255,68,102,.25); }
+  .badge-yellow{ background: rgba(255,170,0,.12); color: var(--warn); border: 1px solid rgba(255,170,0,.25); }
+  #statusDot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--muted); display: inline-block;
+    transition: background .3s;
+  }
+  #statusDot.online { background: var(--accent); box-shadow: 0 0 8px var(--accent); }
+
+  /* ── LAYOUT ──────────────────────────── */
+  main { max-width: 1280px; margin: 0 auto; padding: 32px 24px; }
+
+  .hero {
+    text-align: center;
+    padding: 48px 0 40px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 36px;
+  }
+  .hero h1 {
+    font-family: var(--sans);
+    font-size: clamp(1.8rem, 5vw, 3rem);
+    font-weight: 800;
+    letter-spacing: -.04em;
+    line-height: 1.1;
+    margin-bottom: 12px;
+  }
+  .hero h1 em { font-style: normal; color: var(--accent); }
+  .hero p { color: var(--muted); font-size: .85rem; max-width: 540px; margin: 0 auto 24px; line-height: 1.6; }
+  .meta-row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+  /* ── TABS ──────────────────────────── */
+  .tabs {
+    display: flex; gap: 4px;
+    border-bottom: 1px solid var(--border);
+    margin-bottom: 28px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .tab {
+    padding: 10px 18px;
+    font-size: .78rem;
+    font-weight: 700;
+    letter-spacing: .05em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border-radius: 6px 6px 0 0;
+    border: 1px solid transparent;
+    border-bottom: none;
+    color: var(--muted);
+    background: transparent;
+    transition: all .2s;
+    white-space: nowrap;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active {
+    color: var(--accent);
+    border-color: var(--border2);
+    background: var(--surface);
+    margin-bottom: -1px;
+  }
+  .panel { display: none; }
+  .panel.active { display: block; }
+
+  /* ── CARDS / PANELS ──────────────────── */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 10px;
+    padding: 24px;
+    margin-bottom: 20px;
+  }
+  .card-title {
+    font-family: var(--sans);
+    font-size: .9rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    color: var(--muted);
+    margin-bottom: 16px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card-title::before {
+    content: ''; display: block;
+    width: 3px; height: 14px;
+    background: var(--accent);
+    border-radius: 2px;
+  }
+
+  /* ── FORM ELEMENTS ───────────────────── */
+  label { font-size: .75rem; color: var(--muted); display: block; margin-bottom: 6px; letter-spacing: .05em; text-transform: uppercase; }
+  input, select {
+    width: 100%;
+    background: #0d1018;
+    border: 1px solid var(--border2);
+    border-radius: 6px;
+    padding: 10px 14px;
+    font-family: var(--mono);
+    font-size: .82rem;
+    color: var(--text);
+    outline: none;
+    transition: border .2s;
+    margin-bottom: 14px;
+  }
+  input:focus, select:focus { border-color: var(--accent); }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: 8px;
+    padding: 10px 20px;
+    border-radius: 6px;
+    font-family: var(--mono);
+    font-size: .8rem;
+    font-weight: 700;
+    letter-spacing: .04em;
+    text-transform: uppercase;
+    cursor: pointer;
+    border: none;
+    transition: all .2s;
+  }
+  .btn-green { background: rgba(0,255,136,.15); color: var(--accent); border: 1px solid rgba(0,255,136,.3); }
+  .btn-green:hover { background: rgba(0,255,136,.25); }
+  .btn-blue  { background: rgba(0,153,255,.15); color: var(--accent2); border: 1px solid rgba(0,153,255,.3); }
+  .btn-blue:hover  { background: rgba(0,153,255,.25); }
+  .btn-red   { background: rgba(255,68,102,.15); color: var(--danger); border: 1px solid rgba(255,68,102,.3); }
+  .btn-red:hover   { background: rgba(255,68,102,.25); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; }
+
+  /* ── RESPONSE VIEWER ─────────────────── */
+  .resp-box {
+    background: #070910;
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 16px;
+    font-size: .78rem;
+    line-height: 1.7;
+    max-height: 320px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-all;
+    margin-top: 14px;
+    min-height: 80px;
+  }
+  .resp-box.success { border-color: rgba(0,255,136,.3); }
+  .resp-box.error   { border-color: rgba(255,68,102,.3); }
+
+  /* ── CHAIN VISUALIZER ────────────────── */
+  .chain {
+    display: flex;
+    flex-direction: column;
+    gap: 0;
+  }
+  .chain-step {
+    display: flex; align-items: stretch; gap: 0;
+    opacity: 0;
+    transform: translateX(-20px);
+    transition: all .4s;
+  }
+  .chain-step.visible {
+    opacity: 1;
+    transform: translateX(0);
+  }
+  .chain-left {
+    display: flex; flex-direction: column; align-items: center;
+    width: 40px; flex-shrink: 0;
+  }
+  .chain-dot {
+    width: 16px; height: 16px; border-radius: 50%;
+    border: 2px solid var(--border2);
+    background: var(--surface);
+    flex-shrink: 0;
+    transition: all .3s;
+    margin-top: 14px;
+  }
+  .chain-dot.active { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 10px var(--accent); }
+  .chain-dot.passed { border-color: var(--accent); background: rgba(0,255,136,.2); }
+  .chain-dot.error  { border-color: var(--danger); background: var(--danger); }
+  .chain-line {
+    width: 2px;
+    flex: 1;
+    background: var(--border2);
+    transition: background .3s;
+    min-height: 12px;
+  }
+  .chain-line.active { background: var(--accent); }
+  .chain-body {
+    flex: 1;
+    background: var(--surface);
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 12px 16px;
+    margin: 6px 0;
+    transition: border-color .3s;
+  }
+  .chain-body.active { border-color: rgba(0,255,136,.4); }
+  .chain-body.error  { border-color: rgba(255,68,102,.4); }
+  .chain-name { font-weight: 700; font-size: .82rem; color: var(--text); }
+  .chain-desc { font-size: .72rem; color: var(--muted); margin-top: 3px; }
+  .chain-status { font-size: .7rem; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+  .chain-status.pass { color: var(--accent); }
+  .chain-status.fail { color: var(--danger); }
+  .chain-status.wait { color: var(--muted); }
+
+  /* ── LOG TABLE ───────────────────────── */
+  .log-table { width: 100%; border-collapse: collapse; font-size: .75rem; }
+  .log-table th {
+    text-align: left; padding: 8px 12px;
+    color: var(--muted); font-weight: 700;
+    letter-spacing: .06em; text-transform: uppercase;
+    border-bottom: 1px solid var(--border2);
+    white-space: nowrap;
+  }
+  .log-table td {
+    padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: middle;
+  }
+  .log-table tr:hover td { background: rgba(255,255,255,.02); }
+  .method { font-weight: 700; }
+  .method-GET    { color: var(--accent); }
+  .method-POST   { color: var(--accent2); }
+  .method-DELETE { color: var(--danger); }
+  .status-2 { color: var(--accent); }
+  .status-3 { color: var(--warn); }
+  .status-4 { color: var(--danger); }
+  .status-5 { color: #ff6666; }
+
+  /* ── GRID ──────────────────────────── */
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media(max-width:700px) { .grid2 { grid-template-columns: 1fr; } }
+
+  /* ── CODE SNIPPET ──────────────────── */
+  .snippet {
+    background: #070910;
+    border: 1px solid var(--border2);
+    border-radius: 8px;
+    padding: 16px;
+    font-size: .75rem;
+    line-height: 1.7;
+    overflow-x: auto;
+    white-space: pre;
+    color: #a8d8a8;
+    margin-top: 10px;
+  }
+  .kw  { color: #ff79c6; }
+  .fn  { color: #8be9fd; }
+  .str { color: #f1fa8c; }
+  .cm  { color: #6272a4; }
+  .num { color: #bd93f9; }
+
+  /* ── SPINNER ───────────────────────── */
+  .spinner {
+    width: 16px; height: 16px;
+    border: 2px solid rgba(0,255,136,.2);
+    border-top-color: var(--accent);
+    border-radius: 50%;
+    animation: spin .6s linear infinite;
+    display: none;
+  }
+  .spinner.show { display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── SCROLLBAR ─────────────────────── */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+<header>
+  <div class="logo">Middleware<span>Lab</span></div>
+  <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+    <span id="statusDot"></span>
+    <span class="badge badge-green">Node.js 18+</span>
+    <span class="badge badge-blue">Express 4</span>
+    <span class="badge badge-yellow">JWT Auth</span>
+    <span class="badge badge-red">MongoDB</span>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <div class="hero">
+    <h1>Express <em>Middleware</em> Experiment</h1>
+    <p>Interactive demonstration of custom logging middleware, JWT authentication, role-based authorization, rate limiting & error handling in Node.js.</p>
+    <div class="meta-row">
+      <span class="badge badge-green">✓ Request Logger</span>
+      <span class="badge badge-blue">✓ JWT Authentication</span>
+      <span class="badge badge-yellow">✓ Role Authorization</span>
+      <span class="badge badge-red">✓ Error Handler</span>
+    </div>
+  </div>
+
+  <!-- TABS -->
+  <div class="tabs">
+    <button class="tab active" onclick="switchTab('demo')">🧪 Live Demo</button>
+    <button class="tab" onclick="switchTab('chain')">⛓ Middleware Chain</button>
+    <button class="tab" onclick="switchTab('auth')">🔐 Auth Flow</button>
+    <button class="tab" onclick="switchTab('logs')">📋 Request Logs</button>
+    <button class="tab" onclick="switchTab('code')">💻 Source Code</button>
+  </div>
+
+  <!-- ── PANEL: LIVE DEMO ── -->
+  <div id="tab-demo" class="panel active">
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">Public Endpoints</div>
+        <button class="btn btn-green" onclick="callApi('GET','/api/health','healthResp')">GET /api/health</button>
+        <button class="btn btn-blue" style="margin-left:8px" onclick="callApi('GET','/api/','rootResp')">GET /api/</button>
+        <button class="btn btn-green" style="margin-top:10px;width:100%" onclick="callApi('GET','/api/middleware-chain','chainResp')">GET /api/middleware-chain</button>
+        <div id="healthResp" class="resp-box">// Click a button to see the API response</div>
+        <div id="rootResp"   class="resp-box" style="display:none"></div>
+        <div id="chainResp"  class="resp-box" style="display:none"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Protected Endpoints</div>
+        <p style="font-size:.75rem;color:var(--muted);margin-bottom:14px">Login first (Auth Flow tab) then paste your token below.</p>
+        <label>Bearer Token</label>
+        <input id="bearerInput" type="text" placeholder="Paste JWT here after login…"/>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-blue"  onclick="callProtected('/api/profile','protResp')">GET /profile</button>
+          <button class="btn btn-blue"  onclick="callProtected('/api/dashboard','protResp')">GET /dashboard</button>
+          <button class="btn btn-green" onclick="callProtected('/api/admin','protResp')">GET /admin</button>
+        </div>
+        <div id="protResp" class="resp-box" style="margin-top:14px">// Token required</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Error Handling Demo</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button class="btn btn-red"    onclick="callApi('GET','/api/error-demo?type=crash','errResp')">Simulate Crash</button>
+        <button class="btn btn-yellow" onclick="callApi('GET','/api/error-demo?type=async','errResp')" style="color:var(--warn)">Async Error</button>
+        <button class="btn btn-red"    onclick="callApi('GET','/api/nonexistent','errResp')">404 Not Found</button>
+        <button class="btn btn-blue"   onclick="callProtected('/api/admin','errResp',true)">401 No Token</button>
+      </div>
+      <div id="errResp" class="resp-box">// Click a button to trigger an error</div>
+    </div>
+  </div>
+
+  <!-- ── PANEL: MIDDLEWARE CHAIN ── -->
+  <div id="tab-chain" class="panel">
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">Execution Order</div>
+        <p style="font-size:.75rem;color:var(--muted);margin-bottom:18px">Each incoming HTTP request traverses all middleware in sequence. Click simulate to watch it flow.</p>
+        <div style="display:flex;gap:8px;margin-bottom:20px;flex-wrap:wrap">
+          <button class="btn btn-green" onclick="simulateChain('normal')">Simulate Normal Request</button>
+          <button class="btn btn-red"   onclick="simulateChain('unauth')">Simulate Unauth Request</button>
+        </div>
+        <div id="chainVis" class="chain"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Middleware Stack</div>
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div style="background:#0d1018;border:1px solid var(--border2);border-radius:8px;padding:14px">
+            <div style="color:var(--accent);font-weight:700;font-size:.82rem">① CORS Middleware</div>
+            <div style="color:var(--muted);font-size:.72rem;margin-top:4px">Adds Cross-Origin headers. Every request passes through.</div>
+          </div>
+          <div style="background:#0d1018;border:1px solid var(--border2);border-radius:8px;padding:14px">
+            <div style="color:var(--accent);font-weight:700;font-size:.82rem">② JSON Body Parser</div>
+            <div style="color:var(--muted);font-size:.72rem;margin-top:4px">Parses request bodies as JSON. Enables req.body.</div>
+          </div>
+          <div style="background:#0d1018;border:1px solid var(--border2);border-radius:8px;padding:14px">
+            <div style="color:var(--accent2);font-weight:700;font-size:.82rem">③ requestLogger (Custom)</div>
+            <div style="color:var(--muted);font-size:.72rem;margin-top:4px">Hooks into res.end() to capture method, path, status, duration, IP.</div>
+          </div>
+          <div style="background:#0d1018;border:1px solid var(--border2);border-radius:8px;padding:14px">
+            <div style="color:var(--warn);font-weight:700;font-size:.82rem">④ rateLimiter (Custom)</div>
+            <div style="color:var(--muted);font-size:.72rem;margin-top:4px">20 req/min per IP. Returns 429 on breach with Retry-After.</div>
+          </div>
+          <div style="background:#0d1018;border:1px solid var(--border2);border-radius:8px;padding:14px">
+            <div style="color:var(--accent2);font-weight:700;font-size:.82rem">⑤ authenticate (Route-level)</div>
+            <div style="color:var(--muted);font-size:.72rem;margin-top:4px">Verifies JWT from Authorization header. Attaches req.user.</div>
+          </div>
+          <div style="background:#0d1018;border:1px solid var(--danger);border-radius:8px;padding:14px;border-width:1px;border-style:solid">
+            <div style="color:var(--danger);font-weight:700;font-size:.82rem">⑥ errorHandler (4-param)</div>
+            <div style="color:var(--muted);font-size:.72rem;margin-top:4px">Catches all errors passed via next(err) or thrown. Returns 500 JSON.</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANEL: AUTH FLOW ── -->
+  <div id="tab-auth" class="panel">
+    <div class="grid2">
+      <div class="card">
+        <div class="card-title">Login — Get JWT Token</div>
+        <label>Username</label>
+        <select id="loginUser">
+          <option value="student">student (role: student)</option>
+          <option value="examiner">examiner (role: examiner)</option>
+          <option value="admin">admin (role: admin)</option>
+        </select>
+        <label>Password</label>
+        <input id="loginPass" type="text" value="student123" placeholder="Password"/>
+        <button class="btn btn-green" onclick="doLogin()" style="width:100%">
+          <span id="loginSpinner" class="spinner"></span>
+          POST /api/login
+        </button>
+        <div id="loginResp" class="resp-box" style="margin-top:14px">// Login response appears here</div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Test Protected Route</div>
+        <label>Saved Token</label>
+        <input id="savedToken" type="text" placeholder="Auto-filled after login" readonly
+               style="background:#070910;cursor:default"/>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px">
+          <button class="btn btn-blue"  onclick="testToken('/api/profile','tokenResp')">GET /profile</button>
+          <button class="btn btn-blue"  onclick="testToken('/api/dashboard','tokenResp')">GET /dashboard</button>
+          <button class="btn btn-green" onclick="testToken('/api/admin','tokenResp')">GET /admin</button>
+        </div>
+        <button class="btn btn-red" onclick="testToken('/api/profile','tokenResp',true)" style="width:100%">
+          Test Without Token (expect 401)
+        </button>
+        <div id="tokenResp" class="resp-box" style="margin-top:14px">// Protected response appears here</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Demo Credentials</div>
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+        <div style="background:#0d1018;border:1px solid var(--border2);border-radius:8px;padding:14px;flex:1;min-width:180px">
+          <div style="color:var(--accent);font-weight:700;margin-bottom:6px">Student</div>
+          <div style="font-size:.75rem;color:var(--muted)">user: <span style="color:var(--text)">student</span></div>
+          <div style="font-size:.75rem;color:var(--muted)">pass: <span style="color:var(--text)">student123</span></div>
+          <div style="font-size:.75rem;color:var(--muted);margin-top:4px">Access: /profile, /dashboard</div>
+        </div>
+        <div style="background:#0d1018;border:1px solid var(--border2);border-radius:8px;padding:14px;flex:1;min-width:180px">
+          <div style="color:var(--accent2);font-weight:700;margin-bottom:6px">Examiner</div>
+          <div style="font-size:.75rem;color:var(--muted)">user: <span style="color:var(--text)">examiner</span></div>
+          <div style="font-size:.75rem;color:var(--muted)">pass: <span style="color:var(--text)">exam2024</span></div>
+          <div style="font-size:.75rem;color:var(--muted);margin-top:4px">Access: /profile, /dashboard</div>
+        </div>
+        <div style="background:#0d1018;border:1px solid var(--border2);border-radius:8px;padding:14px;flex:1;min-width:180px">
+          <div style="color:var(--warn);font-weight:700;margin-bottom:6px">Admin</div>
+          <div style="font-size:.75rem;color:var(--muted)">user: <span style="color:var(--text)">admin</span></div>
+          <div style="font-size:.75rem;color:var(--muted)">pass: <span style="color:var(--text)">admin@123</span></div>
+          <div style="font-size:.75rem;color:var(--muted);margin-top:4px">Access: all + /admin</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANEL: LOGS ── -->
+  <div id="tab-logs" class="panel">
+    <div class="card">
+      <div class="card-title" style="justify-content:space-between">
+        <span>Live Request Log</span>
+        <button class="btn btn-blue" onclick="fetchLogs()" style="font-size:.7rem;padding:6px 12px">↻ Refresh</button>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="log-table" id="logTable">
+          <thead>
+            <tr>
+              <th>Time</th><th>Method</th><th>Path</th><th>Status</th><th>Duration</th><th>Auth</th>
+            </tr>
+          </thead>
+          <tbody id="logBody">
+            <tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px">Loading logs…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- ── PANEL: CODE ── -->
+  <div id="tab-code" class="panel">
+    <div class="card">
+      <div class="card-title">Custom Logging Middleware</div>
+      <div class="snippet"><span class="cm">// Middleware 1 — requestLogger</span>
+<span class="kw">function</span> <span class="fn">requestLogger</span>(req, res, next) {
+  <span class="kw">const</span> start = Date.<span class="fn">now</span>();
+  <span class="kw">const</span> originalEnd = res.end.<span class="fn">bind</span>(res);
+
+  res.end = <span class="kw">function</span> (...args) {
+    <span class="kw">const</span> duration = Date.<span class="fn">now</span>() - start;
+    console.<span class="fn">log</span>(<span class="str">`[${new Date().toISOString()}] ${req.method} ${req.path} → ${res.statusCode} (${duration}ms)`</span>);
+    addLog({ method: req.method, path: req.path, statusCode: res.statusCode, duration });
+    <span class="kw">return</span> <span class="fn">originalEnd</span>(...args);
+  };
+  <span class="fn">next</span>();        <span class="cm">// pass control to next middleware</span>
+}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">JWT Authentication Middleware</div>
+      <div class="snippet"><span class="cm">// Middleware 2 — authenticate</span>
+<span class="kw">function</span> <span class="fn">authenticate</span>(req, res, next) {
+  <span class="kw">const</span> authHeader = req.headers[<span class="str">"authorization"</span>];
+
+  <span class="kw">if</span> (!authHeader?.startsWith(<span class="str">"Bearer "</span>)) {
+    <span class="kw">return</span> res.<span class="fn">status</span>(<span class="num">401</span>).<span class="fn">json</span>({ error: <span class="str">"Unauthorized"</span> });
+  }
+
+  <span class="kw">try</span> {
+    <span class="kw">const</span> token = authHeader.<span class="fn">split</span>(<span class="str">" "</span>)[<span class="num">1</span>];
+    req.user = jwt.<span class="fn">verify</span>(token, JWT_SECRET); <span class="cm">// throws if invalid</span>
+    <span class="fn">next</span>();
+  } <span class="kw">catch</span> (err) {
+    res.<span class="fn">status</span>(<span class="num">401</span>).<span class="fn">json</span>({ error: err.name === <span class="str">"TokenExpiredError"</span> ? <span class="str">"TokenExpired"</span> : <span class="str">"InvalidToken"</span> });
+  }
+}</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Error Handler Middleware (4-param)</div>
+      <div class="snippet"><span class="cm">// Must have exactly 4 params for Express to recognise it as error handler</span>
+<span class="kw">function</span> <span class="fn">errorHandler</span>(err, req, res, next) {
+  console.<span class="fn">error</span>(<span class="str">`[ERROR] ${err.message}`</span>);
+
+  res.<span class="fn">status</span>(err.status || <span class="num">500</span>).<span class="fn">json</span>({
+    success: <span class="num">false</span>,
+    error: <span class="str">"InternalServerError"</span>,
+    message: err.message,
+  });
+}
+
+<span class="cm">// Register AFTER all routes</span>
+app.<span class="fn">use</span>(errorHandler);</div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Middleware Application Order</div>
+      <div class="snippet"><span class="cm">// ⚠️ ORDER IS CRITICAL IN EXPRESS</span>
+app.<span class="fn">use</span>(cors());              <span class="cm">// 1. CORS headers</span>
+app.<span class="fn">use</span>(express.<span class="fn">json</span>());     <span class="cm">// 2. Parse JSON bodies</span>
+app.<span class="fn">use</span>(requestLogger);      <span class="cm">// 3. Log every request</span>
+app.<span class="fn">use</span>(rateLimiter(<span class="num">20</span>));    <span class="cm">// 4. Rate limit</span>
+
+<span class="cm">// Route-level middleware (applied per route)</span>
+router.<span class="fn">get</span>(<span class="str">"/profile"</span>, authenticate, handler);
+router.<span class="fn">get</span>(<span class="str">"/admin"</span>, authenticate, <span class="fn">authorize</span>(<span class="str">"admin"</span>), handler);
+
+<span class="cm">// Error handler — always LAST</span>
+app.<span class="fn">use</span>(errorHandler);</div>
+    </div>
+  </div>
+
+</main>
+</div>
+
+<script>
+let savedToken = '';
+
+const passwds = { student:'student123', examiner:'exam2024', admin:'admin@123' };
+
+document.getElementById('loginUser').addEventListener('change', function(){
+  document.getElementById('loginPass').value = passwds[this.value] || '';
+});
+
+// ── API base ──────────────────────────────────────────────────────
+function base() { return ''; } // same origin
+
+// ── Health check on load ──────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const r = await fetch('/api/health');
+    document.getElementById('statusDot').className = r.ok ? 'online' : '';
+  } catch { document.getElementById('statusDot').className = ''; }
+}
+checkHealth();
+
+// ── Generic API call ──────────────────────────────────────────────
+async function callApi(method, path, respId, headers={}, body=null) {
+  const el = document.getElementById(respId);
+  if (!el) return;
+  el.style.display = 'block';
+  el.className = 'resp-box';
+  el.textContent = '// Loading…';
+  try {
+    const opts = { method, headers: { 'Content-Type': 'application/json', ...headers } };
+    if (body) opts.body = JSON.stringify(body);
+    const r = await fetch(path, opts);
+    const data = await r.json();
+    el.className = 'resp-box ' + (r.ok ? 'success' : 'error');
+    el.textContent = JSON.stringify(data, null, 2);
+  } catch(e) {
+    el.className = 'resp-box error';
+    el.textContent = '// Network error: ' + e.message;
+  }
+}
+
+function callProtected(path, respId, noToken=false) {
+  const token = document.getElementById('bearerInput').value.trim() || savedToken;
+  if (noToken) {
+    callApi('GET', path, respId);
+  } else {
+    callApi('GET', path, respId, token ? { Authorization: 'Bearer ' + token } : {});
+  }
+}
+
+// ── Login ─────────────────────────────────────────────────────────
+async function doLogin() {
+  const username = document.getElementById('loginUser').value;
+  const password = document.getElementById('loginPass').value;
+  const spinner  = document.getElementById('loginSpinner');
+  spinner.className = 'spinner show';
+  await callApi('POST', '/api/login', 'loginResp', {}, { username, password });
+  spinner.className = 'spinner';
+
+  // extract token
+  const el = document.getElementById('loginResp');
+  try {
+    const data = JSON.parse(el.textContent);
+    if (data.token) {
+      savedToken = data.token;
+      document.getElementById('savedToken').value = data.token;
+      document.getElementById('bearerInput').value = data.token;
+    }
+  } catch {}
+}
+
+function testToken(path, respId, noToken=false) {
+  if (noToken) { callApi('GET', path, respId); return; }
+  callApi('GET', path, respId, savedToken ? { Authorization: 'Bearer ' + savedToken } : {});
+}
+
+// ── Middleware chain simulator ────────────────────────────────────
+const chainSteps = [
+  { name: 'CORS Middleware',          desc: 'Adds cross-origin headers',              color: 'accent'  },
+  { name: 'JSON Body Parser',         desc: 'Parses application/json bodies',         color: 'accent'  },
+  { name: '③ requestLogger',          desc: 'Timestamps, logs method/path/status',    color: 'accent2' },
+  { name: '④ rateLimiter',            desc: 'Checks IP request count (20/min)',        color: 'warn'    },
+  { name: '⑤ authenticate (JWT)',     desc: 'Verifies Bearer token from header',      color: 'accent2' },
+  { name: '⑥ Route Handler',          desc: 'Business logic executes, sends response',color: 'accent'  },
+];
+
+function buildChain() {
+  const vis = document.getElementById('chainVis');
+  vis.innerHTML = chainSteps.map((s, i) => `
+    <div class="chain-step" id="cs${i}" style="transition-delay:${i*60}ms">
+      <div class="chain-left">
+        ${i > 0 ? `<div class="chain-line" id="cl${i}"></div>` : ''}
+        <div class="chain-dot" id="cd${i}"></div>
+        ${i < chainSteps.length-1 ? `<div class="chain-line" id="cll${i}"></div>` : ''}
+      </div>
+      <div class="chain-body" id="cb${i}">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <div class="chain-name">${s.name}</div>
+          <div class="chain-status wait" id="cst${i}">waiting</div>
+        </div>
+        <div class="chain-desc">${s.desc}</div>
+      </div>
+    </div>`).join('');
+
+  setTimeout(() => {
+    chainSteps.forEach((_, i) => {
+      const el = document.getElementById(`cs${i}`);
+      if (el) el.classList.add('visible');
+    });
+  }, 50);
+}
+
+async function simulateChain(type) {
+  buildChain();
+  const failAt = type === 'unauth' ? 4 : -1;
+
+  for (let i = 0; i < chainSteps.length; i++) {
+    await delay(350);
+    const dot = document.getElementById(`cd${i}`);
+    const body = document.getElementById(`cb${i}`);
+    const st   = document.getElementById(`cst${i}`);
+
+    if (i === failAt) {
+      dot.className  = 'chain-dot error';
+      body.className = 'chain-body error';
+      st.className   = 'chain-status fail'; st.textContent = '401 blocked';
+      for (let j = i+1; j < chainSteps.length; j++) {
+        document.getElementById(`cst${j}`).textContent = 'skipped';
+      }
+      break;
+    }
+    dot.className  = 'chain-dot active';
+    body.className = 'chain-body active';
+    st.className   = 'chain-status pass'; st.textContent = i===chainSteps.length-1 ? '200 ok' : 'passed →';
+    await delay(200);
+    dot.className  = 'chain-dot passed';
+  }
+}
+
+function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
+
+// ── Logs ──────────────────────────────────────────────────────────
+async function fetchLogs() {
+  try {
+    const r = await fetch('/api/logs');
+    const data = await r.json();
+    const tbody = document.getElementById('logBody');
+    if (!data.logs || !data.logs.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="color:var(--muted);text-align:center;padding:24px">No logs yet — make some API calls!</td></tr>';
+      return;
+    }
+    tbody.innerHTML = data.logs.map(l => {
+      const sc = l.statusCode || 0;
+      const scClass = sc >= 500 ? 'status-5' : sc >= 400 ? 'status-4' : sc >= 300 ? 'status-3' : 'status-2';
+      const t = new Date(l.timestamp).toLocaleTimeString();
+      return `<tr>
+        <td style="color:var(--muted)">${t}</td>
+        <td><span class="method method-${l.method}">${l.method}</span></td>
+        <td style="color:var(--text)">${l.path}</td>
+        <td><span class="${scClass}">${l.statusCode}</span></td>
+        <td style="color:var(--muted)">${l.duration}</td>
+        <td>${l.authenticated ? '<span style="color:var(--accent)">✓</span>' : '<span style="color:var(--muted)">—</span>'}</td>
+      </tr>`;
+    }).join('');
+  } catch(e) {
+    document.getElementById('logBody').innerHTML =
+      `<tr><td colspan="6" style="color:var(--danger);text-align:center;padding:24px">${e.message}</td></tr>`;
+  }
+}
+
+// ── Tab switching ─────────────────────────────────────────────────
+function switchTab(id) {
+  document.querySelectorAll('.tab,.panel').forEach(el => el.classList.remove('active'));
+  document.querySelector(`[onclick="switchTab('${id}')"]`).classList.add('active');
+  document.getElementById(`tab-${id}`).classList.add('active');
+  if (id === 'chain') buildChain();
+  if (id === 'logs')  fetchLogs();
+}
+
+// Init chain on first load
+buildChain();
+</script>
+</body>
+</html>
